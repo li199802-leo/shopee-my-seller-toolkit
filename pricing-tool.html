@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shopee 马来西亚卖家定价工具 / Shopee MY Seller Pricing Tool</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; color: #222; line-height: 1.6; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  h2 { font-size: 18px; margin-top: 36px; border-bottom: 2px solid #ee4d2d; padding-bottom: 6px; }
+  .sub { color: #666; font-size: 14px; margin-top: 0; }
+  label { display: block; font-size: 14px; margin: 12px 0 4px; color: #444; }
+  input[type=number], input[type=text], select, textarea { width: 100%; padding: 10px; font-size: 16px; border: 1px solid #ccc; border-radius: 8px; }
+  textarea { min-height: 90px; resize: vertical; }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; }
+  .seg { display: flex; gap: 8px; flex-wrap: wrap; }
+  .seg button { flex: 1; min-width: 110px; padding: 10px 6px; border: 1px solid #ccc; background: #fff; border-radius: 8px; font-size: 14px; cursor: pointer; }
+  .seg button.on { background: #ee4d2d; color: #fff; border-color: #ee4d2d; }
+  .toggle { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; }
+  .toggle input { width: 18px; height: 18px; }
+  .result { background: #fff7f5; border: 1px solid #f5c6bb; border-radius: 12px; padding: 16px; margin-top: 18px; }
+  .result table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  .result td { padding: 6px 0; border-bottom: 1px dashed #eee; }
+  .result td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .big { font-size: 20px; font-weight: 700; color: #ee4d2d; }
+  .neg { color: #d00; }
+  .note { font-size: 13px; color: #888; margin-top: 10px; }
+  .warn { color: #d00; font-size: 14px; font-weight: 600; }
+  .ok { color: #1a7f37; font-size: 14px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid #f0f0f0; font-size: 15px; }
+  .check input { width: 18px; height: 18px; margin-top: 3px; flex-shrink: 0; }
+  button.copy { background: #ee4d2d; color: #fff; border: none; padding: 10px 18px; border-radius: 8px; font-size: 15px; cursor: pointer; margin-top: 10px; }
+  pre { background: #f7f7f7; padding: 14px; border-radius: 8px; white-space: pre-wrap; word-wrap: break-word; font-size: 14px; }
+  .muted { color: #888; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>🛒 Shopee 马来西亚上架工具</h1>
+<p class="sub">按 2026-11-17 核对的工具包费率：交易费 3.78%（已含 SST）、平台支持费每单 RM0.54（已含 SST）、佣金 0%–17% 另加 8% SST。费率以 Shopee Seller Centre 为准。</p>
+
+<h2>一、到手价 / 利润计算器</h2>
+<div class="row">
+  <div><label>售价 (RM)</label><input type="number" id="price" value="100" min="0" step="0.01" inputmode="decimal"></div>
+  <div><label>成本价 (RM，产品+包装+发货)</label><input type="number" id="cost" value="60" min="0" step="0.01" inputmode="decimal"></div>
+</div>
+<label>类目佣金率 (%)</label>
+<input type="number" id="commission" value="10" min="0" max="17" step="0.5" inputmode="decimal">
+<label>卖家阶段</label>
+<div class="seg" id="stageSeg">
+  <button data-stage="first60" class="on">前 60 天（免佣金、免平台费）</button>
+  <button data-stage="d61_120">第 61–120 天（免佣金）</button>
+  <button data-stage="after">优惠期过后</button>
+</div>
+<div class="toggle"><input type="checkbox" id="cashback"><label for="cashback" style="margin:0">参加 Cashback Programme（另付 5.94% 服务费，佣金可能略低，请按实际佣金率填上面）</label></div>
+
+<div class="result" id="calcResult"></div>
+<p class="note">新卖家优惠：首个商品上架后 120 天内或 200 单完成订单前免佣金（先到为准）；平台支持费前 60 天免。交易费按买家实付（含运费）算，这里按“买家只付商品价、不含运费”算。</p>
+
+<h2>二、反推定价：想净到手多少，就该卖多少</h2>
+<div class="row">
+  <div><label>目标净到手 (RM，未扣产品成本)</label><input type="number" id="targetNet" value="40" min="0" step="0.01" inputmode="decimal"></div>
+</div>
+<div class="result" id="reverseResult"></div>
+<p class="note">用同一阶段和佣金率反推。例：目标净到手 RM40、佣金 10%、优惠期过后 → 售价约 RM47.46（与工具包一致）。</p>
+
+<h2>三、标题生成器（180 字符内）</h2>
+<label>品牌</label><input type="text" id="tBrand" placeholder="例：Baseus">
+<label>主关键词</label><input type="text" id="tMain" placeholder="例：Wireless Earbuds Bluetooth 5.3">
+<label>关键属性 / 规格</label><input type="text" id="tAttr" placeholder="例：低延迟 30小时续航 TWS">
+<label>次要关键词</label><input type="text" id="tSub" placeholder="例：Earphone Fon Telinga Bluetooth">
+<div class="result"><div id="titleOut" style="word-break:break-word"></div><div id="titleCount" style="margin-top:8px"></div><div id="titleWarn"></div></div>
+<p class="note">公式：品牌 + 主关键词 + 关键属性 + 规格 + 次要关键词。主关键词放最前面；别写 SALE / CHEAPEST / FREE GIFT 这类促销词，别堆关键词、别写误导性低价。</p>
+
+<h2>四、描述模板（填空后复制）</h2>
+<div class="row">
+  <div><label>产品名</label><input type="text" id="dName" placeholder="例：蓝牙耳机"></div>
+  <div><label>目标人群</label><input type="text" id="dWho" placeholder="例：通勤和运动人群"></div>
+</div>
+<label>解决什么问题</label><input type="text" id="dProblem" placeholder="例：通勤路上听不清、耳机总掉">
+<label>卖点 1 / 2 / 3（每行一个）</label><textarea id="dPoints" placeholder="蓝牙 5.3，连接稳&#10;30 小时续航&#10;IPX5 防水防汗"></textarea>
+<label>规格（尺寸 / 重量 / 材质 / 颜色 / 型号）</label><input type="text" id="dSpec" placeholder="例：重 4g / ABS / 白色 / TWS-01">
+<label>盒内包含</label><input type="text" id="dBox" placeholder="例：1 x 耳机、1 x 充电盒、1 x 线、1 x 说明书">
+<label>发货时效（天）</label><input type="number" id="dShip" value="2" min="0" step="1">
+<pre id="descOut"></pre>
+<button class="copy" id="copyDesc">复制描述</button> <span id="copyMsg" class="muted"></span>
+
+<h2>五、9 张图拍摄顺序</h2>
+<div id="imgList"></div>
+
+<h2>六、发布前自查</h2>
+<div id="preList"></div>
+
+<p class="note" style="margin-top:32px">费率口径：2026 年 10 月公开卖家费用指引（2026-11-17 核对），以 Shopee Seller Centre 最新费率为准。RM100 / 佣金 10% / 优惠期过后 → 到手 RM84.88；RM50 / 佣金 15% → 到手 RM39.47；前 60 天 RM100 → 到手 RM96.22，均已核对一致。</p>
+
+<script>
+var TXN = 0.0378, PLATFORM = 0.54, CASHBACK = 0.0594;
+var stage = 'first60';
+
+function num(id, d) { var v = parseFloat(document.getElementById(id).value); return isNaN(v) ? d : v; }
+function money(n) { return 'RM' + n.toFixed(2); }
+
+// 纯函数：便于核对。stage: first60 | d61_120 | after
+function calc(price, cost, commissionPct, stage, cashback) {
+  var c = commissionPct / 100;
+  var commission = (stage === 'after') ? price * c * 1.08 : 0;
+  var txn = price * TXN;
+  var platform = (stage === 'first60') ? 0 : PLATFORM;
+  var cb = cashback ? price * CASHBACK : 0;
+  var total = commission + txn + platform + cb;
+  var takeHome = price - total;
+  var profit = takeHome - cost;
+  var margin = price > 0 ? profit / price * 100 : 0;
+  return { commission: commission, txn: txn, platform: platform, cb: cb, total: total, takeHome: takeHome, profit: profit, margin: margin };
+}
+function reversePrice(net, commissionPct, stage, cashback) {
+  var c = (stage === 'after') ? commissionPct / 100 * 1.08 : 0;
+  var cb = cashback ? CASHBACK : 0;
+  var platform = (stage === 'first60') ? 0 : PLATFORM;
+  var denom = 1 - c - TXN - cb;
+  if (denom <= 0) return null;
+  return (net + platform) / denom;
+}
+
+function renderCalc() {
+  var price = num('price', 0), cost = num('cost', 0), comm = num('commission', 0);
+  var cb = document.getElementById('cashback').checked;
+  var r = calc(price, cost, comm, stage, cb);
+  var stageLabel = { first60: '前 60 天', d61_120: '第 61–120 天', after: '优惠期过后' }[stage];
+  document.getElementById('calcResult').innerHTML =
+    '<table>' +
+    '<tr><td>售价</td><td>' + money(price) + '</td></tr>' +
+    '<tr><td>佣金（' + comm + '% × 1.08 SST）· ' + stageLabel + '</td><td>− ' + money(r.commission) + '</td></tr>' +
+    '<tr><td>交易费 3.78%</td><td>− ' + money(r.txn) + '</td></tr>' +
+    '<tr><td>平台支持费</td><td>− ' + money(r.platform) + '</td></tr>' +
+    (cb ? '<tr><td>Cashback 服务费 5.94%</td><td>− ' + money(r.cb) + '</td></tr>' : '') +
+    '<tr><td>平台合计扣费</td><td>− ' + money(r.total) + '</td></tr>' +
+    '<tr><td><b>到手（扣平台费后）</b></td><td class="big">' + money(r.takeHome) + '</td></tr>' +
+    '<tr><td>减成本 ' + money(cost) + ' 后利润</td><td class="' + (r.profit < 0 ? 'neg' : '') + '"><b>' + money(r.profit) + '</b></td></tr>' +
+    '<tr><td>利润率（利润 ÷ 售价）</td><td><b>' + r.margin.toFixed(2) + '%</b></td></tr>' +
+    '</table>' +
+    (r.profit < 0 ? '<p class="warn">⚠️ 这单是亏的：到手价低于成本，请调高售价或压低成本。</p>' : '');
+  var net = num('targetNet', 0);
+  var rp = reversePrice(net, comm, stage, cb);
+  document.getElementById('reverseResult').innerHTML = rp === null
+    ? '<p class="warn">费率合计 ≥ 100%，算不出售价，请调低佣金率。</p>'
+    : '<p style="margin:0">目标净到手 <b>' + money(net) + '</b>（' + stageLabel + '，佣金 ' + comm + '%' + (cb ? ' + Cashback' : '') + '）→ 建议售价 <span class="big">' + money(rp) + '</span></p>';
+}
+
+function renderTitle() {
+  var parts = ['tBrand', 'tMain', 'tAttr', 'tSub'].map(function (id) { return document.getElementById(id).value.trim(); }).filter(Boolean);
+  var t = parts.join(' ');
+  document.getElementById('titleOut').textContent = t || '（在上面填品牌、关键词、属性，标题会实时生成）';
+  var len = t.length;
+  document.getElementById('titleCount').innerHTML = '字符数：<b>' + len + '</b> / 180' + (len > 180 ? ' <span class="warn">超了 ' + (len - 180) + ' 个字符</span>' : ' <span class="ok">✓ 未超</span>');
+  var bad = ['SALE', 'CHEAPEST', 'FREE GIFT'].filter(function (w) { return t.toUpperCase().indexOf(w) !== -1; });
+  document.getElementById('titleWarn').innerHTML = bad.length ? '<span class="warn">⚠️ 含促销词：' + bad.join('、') + '，建议去掉。</span>' : '';
+}
+
+function renderDesc() {
+  var pts = document.getElementById('dPoints').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+  var lines = '这款 ' + (document.getElementById('dName').value.trim() || '[产品名]') + ' 适合 ' + (document.getElementById('dWho').value.trim() || '[目标人群]') + '，解决 ' + (document.getElementById('dProblem').value.trim() || '[什么问题]') + '。\n\n';
+  pts.forEach(function (p) { lines += '✅ ' + p + '\n'; });
+  lines += '\n📦 规格：' + (document.getElementById('dSpec').value.trim() || '尺寸 / 重量 / 材质 / 颜色 / 型号') + '\n';
+  lines += '📦 盒内包含：' + (document.getElementById('dBox').value.trim() || '1 x 主机、1 x 线、1 x 说明书') + '\n';
+  lines += '🛠️ 使用方法：\n⚠️ 注意：\n🚚 发货：马来西亚本地发货，' + (document.getElementById('dShip').value || 'X') + ' 天内发出';
+  document.getElementById('descOut').textContent = lines;
+}
+
+var IMGS = ['1. 封面：白底、产品居中、无水印、无文字堆砌', '2. 正面 / 背面 / 侧面角度图', '3. 细节特写：材质、做工、接口、拉链', '4. 尺寸对比图：放尺子、手或常见物品对比', '5. 使用场景图', '6. 盒内物品图', '7. 卖点图：1 张图只讲 1 个卖点', '8. 适用人群 / 搭配图', '9. 售后 / 注意事项图'];
+var PRE = ['标题在 Shopee 搜主关键词能找到自己吗？', '9 张图齐了吗？封面白底清晰吗？', '属性全填了吗？类目选到最细了吗？', '描述里尺寸、材质、盒内物品都写了吗？', '按上面表格算过利润了吗？（别只看售价）', '禁售品自查过吗？（如无 KKM 注册的保健品）'];
+function fillChecks(elId, items) {
+  document.getElementById(elId).innerHTML = items.map(function (t) {
+    return '<label class="check"><input type="checkbox"><span>' + t + '</span></label>';
+  }).join('');
+}
+fillChecks('imgList', IMGS);
+fillChecks('preList', PRE);
+
+document.querySelectorAll('#stageSeg button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('#stageSeg button').forEach(function (x) { x.classList.remove('on'); });
+    b.classList.add('on'); stage = b.dataset.stage; renderCalc();
+  });
+});
+['price', 'cost', 'commission', 'targetNet'].forEach(function (id) {
+  document.getElementById(id).addEventListener('input', renderCalc);
+});
+document.getElementById('cashback').addEventListener('change', renderCalc);
+['tBrand', 'tMain', 'tAttr', 'tSub'].forEach(function (id) {
+  document.getElementById(id).addEventListener('input', renderTitle);
+});
+['dName', 'dWho', 'dProblem', 'dPoints', 'dSpec', 'dBox', 'dShip'].forEach(function (id) {
+  document.getElementById(id).addEventListener('input', renderDesc);
+});
+document.getElementById('copyDesc').addEventListener('click', function () {
+  var txt = document.getElementById('descOut').textContent;
+  function done() { document.getElementById('copyMsg').textContent = '已复制，去 Shopee 粘贴就行。'; }
+  if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(done, function () { document.getElementById('copyMsg').textContent = '复制失败，请手动选中复制。'; }); }
+  else { var ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { document.getElementById('copyMsg').textContent = '复制失败，请手动选中复制。'; } document.body.removeChild(ta); }
+});
+renderCalc(); renderTitle(); renderDesc();
+</script>
+</body>
+</html>

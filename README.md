@@ -1,0 +1,121 @@
+# Shopee MY Seller Toolkit
+
+Shopee 马来西亚卖家定价与上架工具包 · Pricing and listing toolkit for Shopee Malaysia sellers.
+
+[中文](#中文) · [English](#english)
+
+---
+
+## 中文
+
+### 这是什么
+
+一个给 Shopee 马来西亚卖家用的小型开源工具包，解决新卖家最容易算错的一件事：**平台到底扣多少费、到手还剩多少、想赚 X 该卖多少钱**。
+
+很多卖家定价时只看售价，忽略了佣金还要另加 8% SST、交易费按买家实付（含运费）算、新卖家免佣期一过利润结构完全变样。这个工具包把费率口径一次说清，并给出可直接用的计算器。
+
+### 功能
+
+- **`fee-calculator.js`** — 纯 JS 费率/利润计算模块，Node 和浏览器都能引用，无依赖：
+  - 佣金含税换算（类目佣金 0–17% 另加 8% SST）
+  - 新卖家三阶段：前 60 天（免佣金、免平台支持费）／第 61–120 天（免佣金）／优惠期过后
+  - Cashback Programme 5.94% 服务费可选
+  - 正算到手价与利润、反推目标净到手对应的售价
+- **`pricing-tool.html`** — 单文件网页工具，浏览器打开即用（无需联网、无需安装）：到手价/利润计算器、反推定价、标题生成器（180 字符检查）、描述模板、9 张图拍摄清单、发布前自查清单。
+- **`docs/fees.md`** — 费率结构说明：每项费怎么算、SST 含在哪里、新卖家优惠的时间线。
+
+### 费率口径（2026 年 10 月公开指引，2026-11-17 核对）
+
+| 费用 | 口径 |
+|---|---|
+| 交易费 | 3.78%（已含 8% SST，不要再加一次），按买家实付（含运费）算 |
+| 平台支持费 | 每单 RM0.54（已含 SST） |
+| 类目佣金 | 0%–17% 按类目，**未含 SST**，有效费率 = 佣金 × 1.08 |
+| 新卖家优惠 | 首个商品上架后 120 天内或 200 单完成订单前免佣金（先到为准）；平台支持费前 60 天免 |
+| Cashback Programme | 可选，另付 5.94%（含 SST）服务费，佣金可能略低 |
+
+### 用法
+
+Node：
+
+```js
+const fees = require('./fee-calculator.js');
+
+// 售价 RM100、成本 RM60、类目佣金 10%、优惠期过后
+const r = fees.calculate({ price: 100, cost: 60, commissionRate: 0.10, stage: 'after' });
+console.log(r.takeHome); // 84.88
+console.log(r.profit);   // 24.88
+
+// 想净到手 RM40（未扣成本），佣金 10%，优惠期过后，该卖多少？
+console.log(fees.priceForTargetNet({ targetNet: 40, commissionRate: 0.10, stage: 'after' }));
+// 47.46
+
+// 按上架天数和完成订单数判断自己在哪个阶段
+console.log(fees.stageFor(30, 12)); // 'first60'
+```
+
+浏览器：直接打开 `pricing-tool.html`；或在页面里引入 `fee-calculator.js` 后使用全局对象 `ShopeeMYFees`（API 与上面相同）。
+
+### 免责声明
+
+费率会变。本工具包的费率口径来自 2026 年 10 月的公开卖家费用指引（2026-11-17 核对），仅供定价参考；**实际费率、类目佣金和优惠资格以 Shopee Seller Centre 公布的最新信息为准**，上架前请再确认自己类目的佣金率。本项目与 Shopee 无关，非官方工具。
+
+---
+
+## English
+
+### What is this
+
+A small open-source toolkit for Shopee Malaysia sellers, built around the one calculation new sellers most often get wrong: **how much the platform actually deducts, what you take home, and what price you need to hit a target margin.**
+
+Sellers commonly price by sticker price alone and miss that category commission carries an extra 8% SST, that the transaction fee is charged on the buyer's total payment (including shipping), and that the profit structure changes completely once the new-seller waivers expire. This toolkit documents the fee structure once, clearly, and ships calculators you can use as-is.
+
+### Features
+
+- **`fee-calculator.js`** — dependency-free fee/profit module for Node and the browser:
+  - Commission with SST gross-up (category commission 0–17%, plus 8% SST)
+  - Three new-seller stages: first 60 days (commission + platform fee waived) / days 61–120 (commission waived) / after the waiver period
+  - Optional Cashback Programme 5.94% service fee
+  - Forward take-home/profit calculation and reverse pricing from a target net
+- **`pricing-tool.html`** — single-file web tool, just open it in a browser (no network, no install): take-home/profit calculator, reverse pricing, listing-title builder with 180-character check, description template, 9-photo shot list, pre-publish checklist.
+- **`docs/fees.md`** — fee structure explained: how each fee is charged, where SST sits, and the new-seller waiver timeline.
+
+### Fee rates (public guidance, October 2026; cross-checked 2026-11-17)
+
+| Fee | Rate |
+|---|---|
+| Transaction fee | 3.78% (8% SST already included — do not add it again), charged on the buyer's total payment incl. shipping |
+| Platform support fee | RM0.54 per order (SST included) |
+| Category commission | 0%–17% by category, **SST excluded** — effective rate = commission × 1.08 |
+| New-seller waivers | Commission waived for the first 120 days after the first listing or the first 200 completed orders (whichever comes first); platform support fee waived for the first 60 days |
+| Cashback Programme | Optional; extra 5.94% service fee (SST included), commission may be slightly lower |
+
+### Usage
+
+Node:
+
+```js
+const fees = require('./fee-calculator.js');
+
+// RM100 price, RM60 cost, 10% category commission, after the waiver period
+const r = fees.calculate({ price: 100, cost: 60, commissionRate: 0.10, stage: 'after' });
+console.log(r.takeHome); // 84.88
+console.log(r.profit);   // 24.88
+
+// Price needed to net RM40 after platform fees (before product cost)
+console.log(fees.priceForTargetNet({ targetNet: 40, commissionRate: 0.10, stage: 'after' }));
+// 47.46
+
+// Which waiver stage are you in?
+console.log(fees.stageFor(30, 12)); // 'first60'
+```
+
+Browser: open `pricing-tool.html` directly, or include `fee-calculator.js` in a page and use the global `ShopeeMYFees` object (same API as above).
+
+### Disclaimer
+
+Rates change. The rates in this toolkit follow public seller-fee guidance from October 2026 (cross-checked 2026-11-17) and are for pricing reference only; **the rates, category commissions and waiver eligibility published in Shopee Seller Centre are authoritative** — confirm your category's commission before listing. This project is not affiliated with Shopee and is not an official tool.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
