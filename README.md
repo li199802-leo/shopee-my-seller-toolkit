@@ -4,6 +4,10 @@ Shopee 马来西亚卖家定价与上架工具包 · Pricing and listing toolkit
 
 [中文](#中文) · [English](#english)
 
+▶ Live demo: https://li199802-leo.github.io/shopee-my-seller-toolkit/pricing-tool.html
+
+▶ 在线演示：https://li199802-leo.github.io/shopee-my-seller-toolkit/pricing-tool.html
+
 ---
 
 ## 中文
