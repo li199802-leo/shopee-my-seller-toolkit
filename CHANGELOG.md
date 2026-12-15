@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-15
+
+### Added
+
+- Pre-order service fee: `calculate()` / `priceForTargetNet()` accept
+  `preOrder: true` for the extra 2% + 8% SST = 2.16% charged on
+  pre-order listings.
+- Small-seller platform support fee waiver: `smallSeller: true`
+  (alias `supportFeeWaived`) waives the RM0.54/order fee for sellers
+  with net orders in the last 30 days <= 100, or <= 200 with
+  GMV <= RM3,000 — not just new sellers' first 60 days.
+- Cashback Programme campaign-day rate: `cashback: 'campaign'` applies
+  7.5% + 8% SST = 8.10%, capped at RM100 per item (`quantity` option,
+  default 1). `cashback: true` / `'normal'` keep the normal-day 5.94%
+  rate, so existing calls are unchanged. Reverse pricing handles the
+  cap piecewise.
+- `pricing-tool.html`: toggles for pre-order and small-seller waiver,
+  Cashback normal/campaign selector and per-order quantity.
+- README (bilingual) and `docs/fees.md` updated with the three fees,
+  cross-checked 2026-12-15.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added

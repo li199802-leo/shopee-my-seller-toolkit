@@ -38,7 +38,7 @@
 </head>
 <body>
 <h1>🛒 Shopee 马来西亚上架工具</h1>
-<p class="sub">按 2026-11-17 核对的工具包费率：交易费 3.78%（已含 SST）、平台支持费每单 RM0.54（已含 SST）、佣金 0%–17% 另加 8% SST。费率以 Shopee Seller Centre 为准。</p>
+<p class="sub">按 2026-12-15 核对的工具包费率：交易费 3.78%（已含 SST）、平台支持费每单 RM0.54（已含 SST，小店可免）、佣金 0%–17% 另加 8% SST、预售单另收 2.16%。费率以 Shopee Seller Centre 为准。</p>
 
 <h2>一、到手价 / 利润计算器</h2>
 <div class="row">
@@ -53,10 +53,20 @@
   <button data-stage="d61_120">第 61–120 天（免佣金）</button>
   <button data-stage="after">优惠期过后</button>
 </div>
-<div class="toggle"><input type="checkbox" id="cashback"><label for="cashback" style="margin:0">参加 Cashback Programme（另付 5.94% 服务费，佣金可能略低，请按实际佣金率填上面）</label></div>
+<div class="toggle"><input type="checkbox" id="preOrder"><label for="preOrder" style="margin:0">预售单（另收 2% + 8% SST = 2.16% 服务费）</label></div>
+<div class="toggle"><input type="checkbox" id="smallSeller"><label for="smallSeller" style="margin:0">小店免平台支持费（近 30 天净订单 ≤100 单，或 ≤200 单且 GMV ≤ RM3,000）</label></div>
+<label>Cashback Programme（佣金可能略低，请按实际佣金率填上面）</label>
+<div class="seg" id="cashbackSeg">
+  <button data-cb="" class="on">不参加</button>
+  <button data-cb="normal">平日 5.94%</button>
+  <button data-cb="campaign">活动日 8.10%（每件封顶 RM100）</button>
+</div>
+<div class="row">
+  <div><label>本单件数（活动日封顶按件数算）</label><input type="number" id="quantity" value="1" min="1" step="1" inputmode="numeric"></div>
+</div>
 
 <div class="result" id="calcResult"></div>
-<p class="note">新卖家优惠：首个商品上架后 120 天内或 200 单完成订单前免佣金（先到为准）；平台支持费前 60 天免。交易费按买家实付（含运费）算，这里按“买家只付商品价、不含运费”算。</p>
+<p class="note">新卖家优惠：首个商品上架后 120 天内或 200 单完成订单前免佣金（先到为准）；平台支持费前 60 天免，小店（见上）也免。交易费按买家实付（含运费）算，这里按“买家只付商品价、不含运费”算。</p>
 
 <h2>二、反推定价：想净到手多少，就该卖多少</h2>
 <div class="row">
@@ -92,49 +102,68 @@
 <h2>六、发布前自查</h2>
 <div id="preList"></div>
 
-<p class="note" style="margin-top:32px">费率口径：2026 年 10 月公开卖家费用指引（2026-11-17 核对），以 Shopee Seller Centre 最新费率为准。RM100 / 佣金 10% / 优惠期过后 → 到手 RM84.88；RM50 / 佣金 15% → 到手 RM39.47；前 60 天 RM100 → 到手 RM96.22，均已核对一致。</p>
+<p class="note" style="margin-top:32px">费率口径：2026 年 10 月公开卖家费用指引（2026-11-17 核对；预售费、小店免支持费、Cashback 活动日费率 2026-12-15 补充），以 Shopee Seller Centre 最新费率为准。RM100 / 佣金 10% / 优惠期过后 → 到手 RM84.88；预售单 → RM82.72；小店免支持费 → RM85.42；Cashback 活动日 → RM76.78，均已核对一致。</p>
 
 <script>
-var TXN = 0.0378, PLATFORM = 0.54, CASHBACK = 0.0594;
+var TXN = 0.0378, PLATFORM = 0.54, CASHBACK = 0.0594, CASHBACK_CAMPAIGN = 0.081, CB_CAP = 100, PREORDER = 0.0216;
 var stage = 'first60';
+var cashbackMode = ''; // '' | 'normal' | 'campaign'
 
 function num(id, d) { var v = parseFloat(document.getElementById(id).value); return isNaN(v) ? d : v; }
 function money(n) { return 'RM' + n.toFixed(2); }
 
-// 纯函数：便于核对。stage: first60 | d61_120 | after
-function calc(price, cost, commissionPct, stage, cashback) {
+// 纯函数：便于核对。stage: first60 | d61_120 | after；cbMode: '' | 'normal' | 'campaign'
+function calc(price, cost, commissionPct, stage, cbMode, preOrder, smallSeller, quantity) {
   var c = commissionPct / 100;
   var commission = (stage === 'after') ? price * c * 1.08 : 0;
   var txn = price * TXN;
-  var platform = (stage === 'first60') ? 0 : PLATFORM;
-  var cb = cashback ? price * CASHBACK : 0;
-  var total = commission + txn + platform + cb;
+  var platform = (stage === 'first60' || smallSeller) ? 0 : PLATFORM;
+  var cb = 0;
+  if (cbMode === 'normal') cb = price * CASHBACK;
+  else if (cbMode === 'campaign') cb = Math.min(price * CASHBACK_CAMPAIGN, CB_CAP * quantity);
+  var pre = preOrder ? price * PREORDER : 0;
+  var total = commission + txn + platform + cb + pre;
   var takeHome = price - total;
   var profit = takeHome - cost;
   var margin = price > 0 ? profit / price * 100 : 0;
-  return { commission: commission, txn: txn, platform: platform, cb: cb, total: total, takeHome: takeHome, profit: profit, margin: margin };
+  return { commission: commission, txn: txn, platform: platform, cb: cb, pre: pre, total: total, takeHome: takeHome, profit: profit, margin: margin };
 }
-function reversePrice(net, commissionPct, stage, cashback) {
+function reversePrice(net, commissionPct, stage, cbMode, preOrder, smallSeller, quantity) {
   var c = (stage === 'after') ? commissionPct / 100 * 1.08 : 0;
-  var cb = cashback ? CASHBACK : 0;
-  var platform = (stage === 'first60') ? 0 : PLATFORM;
-  var denom = 1 - c - TXN - cb;
+  var platform = (stage === 'first60' || smallSeller) ? 0 : PLATFORM;
+  var baseDenom = 1 - c - TXN - (preOrder ? PREORDER : 0);
+  if (cbMode === 'campaign') {
+    var cap = CB_CAP * quantity;
+    var denomUncapped = baseDenom - CASHBACK_CAMPAIGN;
+    if (denomUncapped > 0) {
+      var p = (net + platform) / denomUncapped;
+      if (p * CASHBACK_CAMPAIGN <= cap) return p;
+    }
+    if (baseDenom <= 0) return null;
+    return (net + platform + cap) / baseDenom;
+  }
+  var denom = baseDenom - (cbMode === 'normal' ? CASHBACK : 0);
   if (denom <= 0) return null;
   return (net + platform) / denom;
 }
 
 function renderCalc() {
   var price = num('price', 0), cost = num('cost', 0), comm = num('commission', 0);
-  var cb = document.getElementById('cashback').checked;
-  var r = calc(price, cost, comm, stage, cb);
+  var preOrder = document.getElementById('preOrder').checked;
+  var smallSeller = document.getElementById('smallSeller').checked;
+  var quantity = Math.max(1, Math.floor(num('quantity', 1)) || 1);
+  var r = calc(price, cost, comm, stage, cashbackMode, preOrder, smallSeller, quantity);
   var stageLabel = { first60: '前 60 天', d61_120: '第 61–120 天', after: '优惠期过后' }[stage];
+  var cbLabel = cashbackMode === 'campaign' ? 'Cashback 服务费 8.10%（活动日，每件封顶 RM100）'
+    : cashbackMode === 'normal' ? 'Cashback 服务费 5.94%（平日）' : '';
   document.getElementById('calcResult').innerHTML =
     '<table>' +
     '<tr><td>售价</td><td>' + money(price) + '</td></tr>' +
     '<tr><td>佣金（' + comm + '% × 1.08 SST）· ' + stageLabel + '</td><td>− ' + money(r.commission) + '</td></tr>' +
     '<tr><td>交易费 3.78%</td><td>− ' + money(r.txn) + '</td></tr>' +
-    '<tr><td>平台支持费</td><td>− ' + money(r.platform) + '</td></tr>' +
-    (cb ? '<tr><td>Cashback 服务费 5.94%</td><td>− ' + money(r.cb) + '</td></tr>' : '') +
+    '<tr><td>平台支持费' + (smallSeller && stage !== 'first60' ? '（小店免）' : '') + '</td><td>− ' + money(r.platform) + '</td></tr>' +
+    (cashbackMode ? '<tr><td>' + cbLabel + '</td><td>− ' + money(r.cb) + '</td></tr>' : '') +
+    (preOrder ? '<tr><td>预售服务费 2.16%</td><td>− ' + money(r.pre) + '</td></tr>' : '') +
     '<tr><td>平台合计扣费</td><td>− ' + money(r.total) + '</td></tr>' +
     '<tr><td><b>到手（扣平台费后）</b></td><td class="big">' + money(r.takeHome) + '</td></tr>' +
     '<tr><td>减成本 ' + money(cost) + ' 后利润</td><td class="' + (r.profit < 0 ? 'neg' : '') + '"><b>' + money(r.profit) + '</b></td></tr>' +
@@ -142,10 +171,11 @@ function renderCalc() {
     '</table>' +
     (r.profit < 0 ? '<p class="warn">⚠️ 这单是亏的：到手价低于成本，请调高售价或压低成本。</p>' : '');
   var net = num('targetNet', 0);
-  var rp = reversePrice(net, comm, stage, cb);
+  var rp = reversePrice(net, comm, stage, cashbackMode, preOrder, smallSeller, quantity);
+  var extra = (cashbackMode ? ' + Cashback' + (cashbackMode === 'campaign' ? '活动日' : '') : '') + (preOrder ? ' + 预售' : '') + (smallSeller ? ' + 小店免支持费' : '');
   document.getElementById('reverseResult').innerHTML = rp === null
     ? '<p class="warn">费率合计 ≥ 100%，算不出售价，请调低佣金率。</p>'
-    : '<p style="margin:0">目标净到手 <b>' + money(net) + '</b>（' + stageLabel + '，佣金 ' + comm + '%' + (cb ? ' + Cashback' : '') + '）→ 建议售价 <span class="big">' + money(rp) + '</span></p>';
+    : '<p style="margin:0">目标净到手 <b>' + money(net) + '</b>（' + stageLabel + '，佣金 ' + comm + '%' + extra + '）→ 建议售价 <span class="big">' + money(rp) + '</span></p>';
 }
 
 function renderTitle() {
@@ -184,10 +214,18 @@ document.querySelectorAll('#stageSeg button').forEach(function (b) {
     b.classList.add('on'); stage = b.dataset.stage; renderCalc();
   });
 });
-['price', 'cost', 'commission', 'targetNet'].forEach(function (id) {
+['price', 'cost', 'commission', 'targetNet', 'quantity'].forEach(function (id) {
   document.getElementById(id).addEventListener('input', renderCalc);
 });
-document.getElementById('cashback').addEventListener('change', renderCalc);
+['preOrder', 'smallSeller'].forEach(function (id) {
+  document.getElementById(id).addEventListener('change', renderCalc);
+});
+document.querySelectorAll('#cashbackSeg button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('#cashbackSeg button').forEach(function (x) { x.classList.remove('on'); });
+    b.classList.add('on'); cashbackMode = b.dataset.cb; renderCalc();
+  });
+});
 ['tBrand', 'tMain', 'tAttr', 'tSub'].forEach(function (id) {
   document.getElementById(id).addEventListener('input', renderTitle);
 });

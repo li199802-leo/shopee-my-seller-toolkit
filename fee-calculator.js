@@ -2,21 +2,29 @@
  * Shopee Malaysia seller fee / profit calculator.
  *
  * Fee rates below follow public Shopee Malaysia seller-fee guidance
- * (October 2026 edition, cross-checked 2026-11-17). Rates change over
- * time — always confirm the current rates and your category commission
- * in Shopee Seller Centre before pricing. See docs/fees.md.
+ * (October 2026 edition, cross-checked 2026-11-17; pre-order fee,
+ * small-seller support-fee waiver and Cashback campaign rate added
+ * 2026-12-15). Rates change over time — always confirm the current
+ * rates and your category commission in Shopee Seller Centre before
+ * pricing. See docs/fees.md.
  *
  * Fee structure:
  *   - Transaction fee: 3.78% of what the buyer pays (incl. shipping),
  *     already includes 8% SST — do NOT add SST again.
  *   - Platform support fee: RM0.54 per order, already includes SST.
+ *     Waived for new sellers' first 60 days, and for small sellers
+ *     (net orders in the last 30 days <= 100, or <= 200 with
+ *     GMV <= RM3,000).
  *   - Category commission: 0%–17% depending on category, EXCLUDES SST,
  *     so the effective rate is commission × 1.08.
  *   - New sellers: commission waived for the first 120 days after the
  *     first listing or the first 200 completed orders (whichever first);
  *     platform support fee waived for the first 60 days.
- *   - Cashback Programme (optional): extra 5.94% service fee (incl. SST);
- *     commission may be slightly lower for participants.
+ *   - Pre-order service fee: pre-order listings pay an extra
+ *     2% + 8% SST = 2.16% of the selling price.
+ *   - Cashback Programme (optional): extra 5.94% service fee (incl. SST)
+ *     on normal days; 7.5% + 8% SST = 8.10% on campaign days, capped at
+ *     RM100 per item. Commission may be slightly lower for participants.
  *
  * Works in Node.js (CommonJS) and in the browser (window.ShopeeMYFees).
  */
@@ -33,7 +41,10 @@
     transactionFeeRate: 0.0378, // 3.78%, SST included
     platformSupportFee: 0.54,   // RM per order, SST included
     sstRate: 0.08,              // applied on top of category commission
-    cashbackFeeRate: 0.0594,    // 5.94%, SST included, optional programme
+    cashbackFeeRate: 0.0594,    // 5.94% (5.5% + SST), normal days, optional
+    cashbackCampaignRate: 0.081, // 8.10% (7.5% + SST), campaign days
+    cashbackCampaignCapPerItem: 100, // RM cap per item on campaign days
+    preOrderFeeRate: 0.0216,    // 2.16% (2% + SST), pre-order listings
     commissionMin: 0,           // category commission range (fraction)
     commissionMax: 0.17,
     newSeller: {
@@ -56,6 +67,22 @@
   function checkStage(stage) {
     if (stage !== STAGES.FIRST_60 && stage !== STAGES.DAYS_61_120 && stage !== STAGES.AFTER) {
       throw new RangeError('stage must be one of: first60, d61_120, after');
+    }
+  }
+
+  // cashback option: false/undefined = not enrolled, true or 'normal' =
+  // normal-day rate, 'campaign' = campaign-day rate with per-item cap.
+  function cashbackMode(cashback) {
+    if (!cashback) return null;
+    if (cashback === true || cashback === 'normal') return 'normal';
+    if (cashback === 'campaign') return 'campaign';
+    throw new RangeError("cashback must be false, true, 'normal' or 'campaign'");
+  }
+
+  function checkQuantity(quantity) {
+    if (typeof quantity !== 'number' || isNaN(quantity) ||
+        quantity < 1 || Math.floor(quantity) !== quantity) {
+      throw new RangeError('quantity must be a positive integer (default 1)');
     }
   }
 
@@ -93,7 +120,15 @@
    * @param {number} [opts.cost] product + packaging + fulfilment cost in RM
    * @param {number} opts.commissionRate category commission as a fraction (0–0.17)
    * @param {string} [opts.stage] 'first60' | 'd61_120' | 'after' (default 'after')
-   * @param {boolean} [opts.cashback] enrolled in Cashback Programme (default false)
+   * @param {boolean|string} [opts.cashback] Cashback Programme: false (default),
+   *   true or 'normal' for the normal-day 5.94% rate, 'campaign' for the
+   *   campaign-day 8.10% rate capped at RM100 per item
+   * @param {boolean} [opts.preOrder] pre-order listing: extra 2.16% fee
+   * @param {boolean} [opts.smallSeller] small seller (net orders in the last
+   *   30 days <= 100, or <= 200 with GMV <= RM3,000): platform support fee
+   *   waived. Alias: opts.supportFeeWaived
+   * @param {number} [opts.quantity] items in the order (default 1); only
+   *   affects the Cashback campaign-day per-item cap
    * @returns {Object} fee breakdown, take-home amount and profit (RM, 2dp)
    */
   function calculate(opts) {
@@ -102,21 +137,33 @@
     var cost = opts.cost || 0;
     var commissionRate = opts.commissionRate;
     var stage = opts.stage || STAGES.AFTER;
-    var cashback = !!opts.cashback;
+    var mode = cashbackMode(opts.cashback);
+    var preOrder = !!opts.preOrder;
+    var supportFeeWaived = !!(opts.smallSeller || opts.supportFeeWaived);
+    var quantity = opts.quantity === undefined ? 1 : opts.quantity;
 
     if (typeof price !== 'number' || isNaN(price) || price < 0) {
       throw new RangeError('price must be a non-negative number (RM)');
     }
     checkCommission(commissionRate);
     checkStage(stage);
+    checkQuantity(quantity);
 
     var commission = stage === STAGES.AFTER
       ? price * commissionRate * (1 + RATES.sstRate)
       : 0;
     var transactionFee = price * RATES.transactionFeeRate;
-    var platformFee = stage === STAGES.FIRST_60 ? 0 : RATES.platformSupportFee;
-    var cashbackFee = cashback ? price * RATES.cashbackFeeRate : 0;
-    var totalFees = commission + transactionFee + platformFee + cashbackFee;
+    var platformFee = (stage === STAGES.FIRST_60 || supportFeeWaived)
+      ? 0 : RATES.platformSupportFee;
+    var cashbackFee = 0;
+    if (mode === 'normal') {
+      cashbackFee = price * RATES.cashbackFeeRate;
+    } else if (mode === 'campaign') {
+      cashbackFee = Math.min(price * RATES.cashbackCampaignRate,
+        RATES.cashbackCampaignCapPerItem * quantity);
+    }
+    var preOrderFee = preOrder ? price * RATES.preOrderFeeRate : 0;
+    var totalFees = commission + transactionFee + platformFee + cashbackFee + preOrderFee;
     var takeHome = price - totalFees;
     var profit = takeHome - cost;
 
@@ -126,20 +173,29 @@
       transactionFee: round2(transactionFee),
       platformFee: round2(platformFee),
       cashbackFee: round2(cashbackFee),
+      preOrderFee: round2(preOrderFee),
       totalFees: round2(totalFees),
       takeHome: round2(takeHome),
       cost: round2(cost),
       profit: round2(profit),
       marginPct: price > 0 ? round2(profit / price * 100) : 0,
       stage: stage,
-      cashback: cashback
+      cashback: !!mode,
+      cashbackMode: mode,
+      preOrder: preOrder,
+      supportFeeWaived: supportFeeWaived,
+      quantity: quantity
     };
   }
 
   /**
    * Reverse pricing: what selling price leaves `targetNet` RM after
    * platform fees (before product cost)?
-   *   price = (targetNet + platformFee) / (1 − commission×1.08 − 3.78% − cashback?)
+   *   price = (targetNet + platformFee) /
+   *     (1 − commission×1.08 − 3.78% − cashback? − preOrder 2.16%?)
+   * For Cashback campaign days the RM100-per-item cap makes this
+   * piecewise: below the cap the 8.10% rate applies; above it the fee
+   * is a fixed RM100 × quantity, which moves to the numerator.
    *
    * @param {Object} opts same options as calculate(), plus:
    * @param {number} opts.targetNet desired take-home in RM (before cost)
@@ -151,20 +207,41 @@
     var targetNet = opts.targetNet;
     var commissionRate = opts.commissionRate;
     var stage = opts.stage || STAGES.AFTER;
-    var cashback = !!opts.cashback;
+    var mode = cashbackMode(opts.cashback);
+    var preOrder = !!opts.preOrder;
+    var supportFeeWaived = !!(opts.smallSeller || opts.supportFeeWaived);
+    var quantity = opts.quantity === undefined ? 1 : opts.quantity;
 
     if (typeof targetNet !== 'number' || isNaN(targetNet) || targetNet < 0) {
       throw new RangeError('targetNet must be a non-negative number (RM)');
     }
     checkCommission(commissionRate);
     checkStage(stage);
+    checkQuantity(quantity);
 
     var commission = stage === STAGES.AFTER
       ? commissionRate * (1 + RATES.sstRate)
       : 0;
-    var platformFee = stage === STAGES.FIRST_60 ? 0 : RATES.platformSupportFee;
-    var denom = 1 - commission - RATES.transactionFeeRate -
-      (cashback ? RATES.cashbackFeeRate : 0);
+    var platformFee = (stage === STAGES.FIRST_60 || supportFeeWaived)
+      ? 0 : RATES.platformSupportFee;
+    var baseDenom = 1 - commission - RATES.transactionFeeRate -
+      (preOrder ? RATES.preOrderFeeRate : 0);
+
+    if (mode === 'campaign') {
+      var cap = RATES.cashbackCampaignCapPerItem * quantity;
+      var denomCapped = baseDenom;
+      var denomUncapped = baseDenom - RATES.cashbackCampaignRate;
+      if (denomUncapped > 0) {
+        var priceUncapped = (targetNet + platformFee) / denomUncapped;
+        if (priceUncapped * RATES.cashbackCampaignRate <= cap) {
+          return round2(priceUncapped);
+        }
+      }
+      if (denomCapped <= 0) return null;
+      return round2((targetNet + platformFee + cap) / denomCapped);
+    }
+
+    var denom = baseDenom - (mode === 'normal' ? RATES.cashbackFeeRate : 0);
     if (denom <= 0) return null;
     return round2((targetNet + platformFee) / denom);
   }
