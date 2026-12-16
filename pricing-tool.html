@@ -110,7 +110,13 @@ var stage = 'first60';
 var cashbackMode = ''; // '' | 'normal' | 'campaign'
 
 function num(id, d) { var v = parseFloat(document.getElementById(id).value); return isNaN(v) ? d : v; }
+function rawNum(id) { return parseFloat(document.getElementById(id).value); }
 function money(n) { return 'RM' + n.toFixed(2); }
+function round2(n) {
+  var eps = n >= 0 ? Number.EPSILON : -Number.EPSILON;
+  var r = Math.round((n + eps) * 100) / 100;
+  return r === 0 ? 0 : r;
+}
 
 // 纯函数：便于核对。stage: first60 | d61_120 | after；cbMode: '' | 'normal' | 'campaign'
 function calc(price, cost, commissionPct, stage, cbMode, preOrder, smallSeller, quantity) {
@@ -122,9 +128,13 @@ function calc(price, cost, commissionPct, stage, cbMode, preOrder, smallSeller, 
   if (cbMode === 'normal') cb = price * CASHBACK;
   else if (cbMode === 'campaign') cb = Math.min(price * CASHBACK_CAMPAIGN, CB_CAP * quantity);
   var pre = preOrder ? price * PREORDER : 0;
-  var total = commission + txn + platform + cb + pre;
-  var takeHome = price - total;
-  var profit = takeHome - cost;
+  // 与 fee-calculator.js 一致：分项先取整到分，合计/到手/利润由取整后
+  // 的分项推导，保证页面展示的分项之和 = 合计、售价 − 合计 = 到手。
+  commission = round2(commission); txn = round2(txn); platform = round2(platform);
+  cb = round2(cb); pre = round2(pre);
+  var total = round2(commission + txn + platform + cb + pre);
+  var takeHome = round2(round2(price) - total);
+  var profit = round2(takeHome - round2(cost));
   var margin = price > 0 ? profit / price * 100 : 0;
   return { commission: commission, txn: txn, platform: platform, cb: cb, pre: pre, total: total, takeHome: takeHome, profit: profit, margin: margin };
 }
@@ -137,28 +147,42 @@ function reversePrice(net, commissionPct, stage, cbMode, preOrder, smallSeller, 
     var denomUncapped = baseDenom - CASHBACK_CAMPAIGN;
     if (denomUncapped > 0) {
       var p = (net + platform) / denomUncapped;
-      if (p * CASHBACK_CAMPAIGN <= cap) return p;
+      if (p * CASHBACK_CAMPAIGN <= cap) return round2(p);
     }
     if (baseDenom <= 0) return null;
-    return (net + platform + cap) / baseDenom;
+    return round2((net + platform + cap) / baseDenom);
   }
   var denom = baseDenom - (cbMode === 'normal' ? CASHBACK : 0);
   if (denom <= 0) return null;
-  return (net + platform) / denom;
+  return round2((net + platform) / denom);
 }
 
 function renderCalc() {
-  var price = num('price', 0), cost = num('cost', 0), comm = num('commission', 0);
+  var price = rawNum('price'), cost = rawNum('cost'), comm = rawNum('commission');
   var preOrder = document.getElementById('preOrder').checked;
   var smallSeller = document.getElementById('smallSeller').checked;
-  var quantity = Math.max(1, Math.floor(num('quantity', 1)) || 1);
+  var quantity = rawNum('quantity');
+  var net = rawNum('targetNet');
+  // 与 fee-calculator.js 同等校验：非法输入提示、不计算。
+  var errors = [];
+  if (!isFinite(price) || price <= 0) errors.push('售价必须是大于 0 的数字');
+  if (!isFinite(cost) || cost < 0) errors.push('成本价必须是大于等于 0 的数字');
+  if (!isFinite(comm) || comm < 0 || comm > 17) errors.push('类目佣金率必须在 0%–17% 之间');
+  if (!isFinite(quantity) || quantity < 1 || Math.floor(quantity) !== quantity) errors.push('本单件数必须是正整数');
+  if (errors.length) {
+    document.getElementById('calcResult').innerHTML =
+      '<p class="warn">⚠️ 输入有误，未计算：' + errors.join('；') + '。</p>';
+    document.getElementById('reverseResult').innerHTML =
+      '<p class="warn">⚠️ 先修正上面的输入，再看反推定价。</p>';
+    return;
+  }
   var r = calc(price, cost, comm, stage, cashbackMode, preOrder, smallSeller, quantity);
   var stageLabel = { first60: '前 60 天', d61_120: '第 61–120 天', after: '优惠期过后' }[stage];
   var cbLabel = cashbackMode === 'campaign' ? 'Cashback 服务费 8.10%（活动日，每件封顶 RM100）'
     : cashbackMode === 'normal' ? 'Cashback 服务费 5.94%（平日）' : '';
   document.getElementById('calcResult').innerHTML =
     '<table>' +
-    '<tr><td>售价</td><td>' + money(price) + '</td></tr>' +
+    '<tr><td>售价</td><td>' + money(round2(price)) + '</td></tr>' +
     '<tr><td>佣金（' + comm + '% × 1.08 SST）· ' + stageLabel + '</td><td>− ' + money(r.commission) + '</td></tr>' +
     '<tr><td>交易费 3.78%</td><td>− ' + money(r.txn) + '</td></tr>' +
     '<tr><td>平台支持费' + (smallSeller && stage !== 'first60' ? '（小店免）' : '') + '</td><td>− ' + money(r.platform) + '</td></tr>' +
@@ -166,16 +190,20 @@ function renderCalc() {
     (preOrder ? '<tr><td>预售服务费 2.16%</td><td>− ' + money(r.pre) + '</td></tr>' : '') +
     '<tr><td>平台合计扣费</td><td>− ' + money(r.total) + '</td></tr>' +
     '<tr><td><b>到手（扣平台费后）</b></td><td class="big">' + money(r.takeHome) + '</td></tr>' +
-    '<tr><td>减成本 ' + money(cost) + ' 后利润</td><td class="' + (r.profit < 0 ? 'neg' : '') + '"><b>' + money(r.profit) + '</b></td></tr>' +
+    '<tr><td>减成本 ' + money(round2(cost)) + ' 后利润</td><td class="' + (r.profit < 0 ? 'neg' : '') + '"><b>' + money(r.profit) + '</b></td></tr>' +
     '<tr><td>利润率（利润 ÷ 售价）</td><td><b>' + r.margin.toFixed(2) + '%</b></td></tr>' +
     '</table>' +
     (r.profit < 0 ? '<p class="warn">⚠️ 这单是亏的：到手价低于成本，请调高售价或压低成本。</p>' : '');
-  var net = num('targetNet', 0);
+  if (!isFinite(net) || net < 0) {
+    document.getElementById('reverseResult').innerHTML =
+      '<p class="warn">⚠️ 目标净到手必须是大于等于 0 的数字，未计算。</p>';
+    return;
+  }
   var rp = reversePrice(net, comm, stage, cashbackMode, preOrder, smallSeller, quantity);
   var extra = (cashbackMode ? ' + Cashback' + (cashbackMode === 'campaign' ? '活动日' : '') : '') + (preOrder ? ' + 预售' : '') + (smallSeller ? ' + 小店免支持费' : '');
   document.getElementById('reverseResult').innerHTML = rp === null
     ? '<p class="warn">费率合计 ≥ 100%，算不出售价，请调低佣金率。</p>'
-    : '<p style="margin:0">目标净到手 <b>' + money(net) + '</b>（' + stageLabel + '，佣金 ' + comm + '%' + extra + '）→ 建议售价 <span class="big">' + money(rp) + '</span></p>';
+    : '<p style="margin:0">目标净到手 <b>' + money(round2(net)) + '</b>（' + stageLabel + '，佣金 ' + comm + '%' + extra + '）→ 建议售价 <span class="big">' + money(rp) + '</span></p>';
 }
 
 function renderTitle() {

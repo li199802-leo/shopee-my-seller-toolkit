@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-16
+
+### Fixed
+
+- Rounding reconciliation: `calculate()` now rounds each fee component
+  to the sen first and derives `totalFees`, `takeHome` and `profit`
+  from the rounded components, so the displayed breakdown always sums
+  to the total (previously e.g. RM10 / 10% commission / Cashback
+  campaign day + pre-order showed components summing to RM3.03 against
+  a RM3.02 total). Verified examples unchanged: RM100 / 10% commission
+  after waivers → take-home RM84.88, pre-order RM82.72, small-seller
+  waiver RM85.42, Cashback campaign day RM76.78.
+- Input validation: `calculate()` rejects negative, `NaN` or infinite
+  `cost` (previously silently treated as 0) and infinite `price`;
+  `priceForTargetNet()` rejects infinite `targetNet`; `quantity` must
+  be a finite positive integer; `stageFor()` rejects negative, `NaN`
+  or infinite days/orders. All throw `RangeError`.
+- `round2` is now sign-aware, so negative amounts (losses) round the
+  same way as positive ones, and `-0` is normalized to `0`.
+- `pricing-tool.html` (live demo): same rounding reconciliation and
+  the same input validation as the library (price > 0, cost >= 0,
+  commission 0%–17%, quantity a positive integer, target net >= 0);
+  invalid input now shows a warning instead of calculating.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

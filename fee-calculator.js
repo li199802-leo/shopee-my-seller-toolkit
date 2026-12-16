@@ -61,7 +61,17 @@
   };
 
   function round2(n) {
-    return Math.round((n + Number.EPSILON) * 100) / 100;
+    // Sign-aware epsilon so negative values (e.g. a loss) round the
+    // same way as positive ones; normalize -0 to 0.
+    var eps = n >= 0 ? Number.EPSILON : -Number.EPSILON;
+    var r = Math.round((n + eps) * 100) / 100;
+    return r === 0 ? 0 : r;
+  }
+
+  function checkNonNegativeFinite(value, name) {
+    if (typeof value !== 'number' || !isFinite(value) || value < 0) {
+      throw new RangeError(name + ' must be a finite non-negative number (RM)');
+    }
   }
 
   function checkStage(stage) {
@@ -80,14 +90,14 @@
   }
 
   function checkQuantity(quantity) {
-    if (typeof quantity !== 'number' || isNaN(quantity) ||
+    if (typeof quantity !== 'number' || !isFinite(quantity) ||
         quantity < 1 || Math.floor(quantity) !== quantity) {
       throw new RangeError('quantity must be a positive integer (default 1)');
     }
   }
 
   function checkCommission(commissionRate) {
-    if (typeof commissionRate !== 'number' || isNaN(commissionRate) ||
+    if (typeof commissionRate !== 'number' || !isFinite(commissionRate) ||
         commissionRate < RATES.commissionMin || commissionRate > RATES.commissionMax) {
       throw new RangeError('commissionRate must be a fraction between 0 and 0.17 (e.g. 0.10 for 10%)');
     }
@@ -100,7 +110,14 @@
    * @returns {string} one of STAGES
    */
   function stageFor(daysSinceFirstListing, completedOrders) {
-    var orders = completedOrders || 0;
+    if (typeof daysSinceFirstListing !== 'number' ||
+        !isFinite(daysSinceFirstListing) || daysSinceFirstListing < 0) {
+      throw new RangeError('daysSinceFirstListing must be a finite non-negative number');
+    }
+    var orders = completedOrders === undefined ? 0 : completedOrders;
+    if (typeof orders !== 'number' || !isFinite(orders) || orders < 0) {
+      throw new RangeError('completedOrders must be a finite non-negative number');
+    }
     var commissionWaived = daysSinceFirstListing <= RATES.newSeller.commissionWaiverDays &&
       orders < RATES.newSeller.commissionWaiverOrders;
     if (!commissionWaived) return STAGES.AFTER;
@@ -134,7 +151,7 @@
   function calculate(opts) {
     opts = opts || {};
     var price = opts.price;
-    var cost = opts.cost || 0;
+    var cost = opts.cost === undefined ? 0 : opts.cost;
     var commissionRate = opts.commissionRate;
     var stage = opts.stage || STAGES.AFTER;
     var mode = cashbackMode(opts.cashback);
@@ -142,9 +159,8 @@
     var supportFeeWaived = !!(opts.smallSeller || opts.supportFeeWaived);
     var quantity = opts.quantity === undefined ? 1 : opts.quantity;
 
-    if (typeof price !== 'number' || isNaN(price) || price < 0) {
-      throw new RangeError('price must be a non-negative number (RM)');
-    }
+    checkNonNegativeFinite(price, 'price');
+    checkNonNegativeFinite(cost, 'cost');
     checkCommission(commissionRate);
     checkStage(stage);
     checkQuantity(quantity);
@@ -163,21 +179,36 @@
         RATES.cashbackCampaignCapPerItem * quantity);
     }
     var preOrderFee = preOrder ? price * RATES.preOrderFeeRate : 0;
-    var totalFees = commission + transactionFee + platformFee + cashbackFee + preOrderFee;
-    var takeHome = price - totalFees;
-    var profit = takeHome - cost;
+
+    // Round each fee component first, then derive the total, take-home
+    // and profit from the rounded figures, so the displayed breakdown
+    // always reconciles to the sen:
+    //   commission + transactionFee + platformFee + cashbackFee
+    //     + preOrderFee === totalFees
+    //   price - totalFees === takeHome, takeHome - cost === profit
+    var priceR = round2(price);
+    var costR = round2(cost);
+    var commissionR = round2(commission);
+    var transactionFeeR = round2(transactionFee);
+    var platformFeeR = round2(platformFee);
+    var cashbackFeeR = round2(cashbackFee);
+    var preOrderFeeR = round2(preOrderFee);
+    var totalFees = round2(commissionR + transactionFeeR + platformFeeR +
+      cashbackFeeR + preOrderFeeR);
+    var takeHome = round2(priceR - totalFees);
+    var profit = round2(takeHome - costR);
 
     return {
-      price: round2(price),
-      commission: round2(commission),
-      transactionFee: round2(transactionFee),
-      platformFee: round2(platformFee),
-      cashbackFee: round2(cashbackFee),
-      preOrderFee: round2(preOrderFee),
-      totalFees: round2(totalFees),
-      takeHome: round2(takeHome),
-      cost: round2(cost),
-      profit: round2(profit),
+      price: priceR,
+      commission: commissionR,
+      transactionFee: transactionFeeR,
+      platformFee: platformFeeR,
+      cashbackFee: cashbackFeeR,
+      preOrderFee: preOrderFeeR,
+      totalFees: totalFees,
+      takeHome: takeHome,
+      cost: costR,
+      profit: profit,
       marginPct: price > 0 ? round2(profit / price * 100) : 0,
       stage: stage,
       cashback: !!mode,
@@ -212,9 +243,7 @@
     var supportFeeWaived = !!(opts.smallSeller || opts.supportFeeWaived);
     var quantity = opts.quantity === undefined ? 1 : opts.quantity;
 
-    if (typeof targetNet !== 'number' || isNaN(targetNet) || targetNet < 0) {
-      throw new RangeError('targetNet must be a non-negative number (RM)');
-    }
+    checkNonNegativeFinite(targetNet, 'targetNet');
     checkCommission(commissionRate);
     checkStage(stage);
     checkQuantity(quantity);
