@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-21
+
+### Fixed
+
+- Cashback Programme cap: the cap is RM100 per item **before** SST, i.e.
+  **RM108 per item incl. SST**, and it applies on normal days too.
+  Previously campaign days capped at RM100 (understating the fee by
+  RM8/item on high-value orders) and normal days had no cap at all.
+  `RATES.cashbackCapPerItem = 108` is now shared by both modes
+  (`cashbackCampaignCapPerItem` kept as a deprecated alias, also 108);
+  reverse pricing (`priceForTargetNet`) handles the cap piecewise for
+  both modes. Example: a RM2,000 single-item order now pays RM108
+  Cashback fee on normal and campaign days alike.
+
+### Added
+
+- Cashback MSME discount (since 2026-08-14): eligible local Marketplace
+  sellers (<= 200 orders and GMV <= RM3,000 in the last calendar month)
+  pay 3 percentage points less before SST — 2.70% normal days / 4.86%
+  campaign days incl. SST, same RM108/item cap. Enable with
+  `cashbackMsmeDiscount: true` (demo page toggle added). Note this
+  eligibility differs from the platform-support-fee small-seller waiver.
+- Regression: the four verified examples are unchanged (RM100 / 10%
+  commission after waivers → take-home RM84.88, pre-order RM82.72,
+  small-seller waiver RM85.42, Cashback campaign day RM76.78).
+
 ## [0.2.1] - 2026-12-16
 
 ### Fixed

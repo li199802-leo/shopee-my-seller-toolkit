@@ -24,7 +24,7 @@ Shopee 马来西亚卖家定价与上架工具包 · Pricing and listing toolkit
   - 新卖家三阶段：前 60 天（免佣金、免平台支持费）／第 61–120 天（免佣金）／优惠期过后
   - 预售单服务费 2.16%（2% + SST）可选
   - 小店免平台支持费（近 30 天净订单 ≤100 单，或 ≤200 单且 GMV ≤ RM3,000）
-  - Cashback Programme 服务费可选：平日 5.94%，活动日 8.10%（每件封顶 RM100）
+  - Cashback Programme 服务费可选：平日 5.94%，活动日 8.10%（两模式每件封顶 RM108，含 SST）；符合条件的小微卖家（上月 ≤200 单且 GMV ≤ RM3,000）费率降 3 个百分点（平日 2.70% / 活动日 4.86%）
   - 正算到手价与利润、反推目标净到手对应的售价
 - **`pricing-tool.html`** — 单文件网页工具，浏览器打开即用（无需联网、无需安装）：到手价/利润计算器、反推定价、标题生成器（180 字符检查）、描述模板、9 张图拍摄清单、发布前自查清单。
 - **`docs/fees.md`** — 费率结构说明：每项费怎么算、SST 含在哪里、新卖家优惠的时间线。
@@ -38,7 +38,7 @@ Shopee 马来西亚卖家定价与上架工具包 · Pricing and listing toolkit
 | 类目佣金 | 0%–17% 按类目，**未含 SST**，有效费率 = 佣金 × 1.08 |
 | 新卖家优惠 | 首个商品上架后 120 天内或 200 单完成订单前免佣金（先到为准）；平台支持费前 60 天免 |
 | 预售服务费 | 预售单另收 2% + 8% SST = 2.16%，按售价算 |
-| Cashback Programme | 可选：平日另付 5.94%（5.5% + SST），活动日 8.10%（7.5% + SST，每件封顶 RM100），佣金可能略低 |
+| Cashback Programme | 可选：平日另付 5.94%（5.5% + SST），活动日 8.10%（7.5% + SST），两模式每件封顶 RM108（含 SST；未税封顶 RM100）；小微卖家优惠（上月 ≤200 单且 GMV ≤ RM3,000，2026-08-14 起）费率降 3 个百分点：平日 2.70%、活动日 4.86%，佣金可能略低 |
 
 ### 用法
 
@@ -88,7 +88,7 @@ Sellers commonly price by sticker price alone and miss that category commission 
   - Three new-seller stages: first 60 days (commission + platform fee waived) / days 61–120 (commission waived) / after the waiver period
   - Optional pre-order service fee 2.16% (2% + SST)
   - Small-seller platform support fee waiver (net orders in the last 30 days <= 100, or <= 200 with GMV <= RM3,000)
-  - Optional Cashback Programme service fee: 5.94% on normal days, 8.10% on campaign days (capped at RM100 per item)
+  - Optional Cashback Programme service fee: 5.94% on normal days, 8.10% on campaign days (both capped at RM108 per item incl. SST); eligible MSME sellers (<= 200 orders and GMV <= RM3,000 last month) pay 3pp less (2.70% / 4.86%)
   - Forward take-home/profit calculation and reverse pricing from a target net
 - **`pricing-tool.html`** — single-file web tool, just open it in a browser (no network, no install): take-home/profit calculator, reverse pricing, listing-title builder with 180-character check, description template, 9-photo shot list, pre-publish checklist.
 - **`docs/fees.md`** — fee structure explained: how each fee is charged, where SST sits, and the new-seller waiver timeline.
@@ -102,7 +102,7 @@ Sellers commonly price by sticker price alone and miss that category commission 
 | Category commission | 0%–17% by category, **SST excluded** — effective rate = commission × 1.08 |
 | New-seller waivers | Commission waived for the first 120 days after the first listing or the first 200 completed orders (whichever comes first); platform support fee waived for the first 60 days |
 | Pre-order service fee | Pre-order listings pay an extra 2% + 8% SST = 2.16% of the selling price |
-| Cashback Programme | Optional; 5.94% (5.5% + SST) on normal days, 8.10% (7.5% + SST, capped at RM100 per item) on campaign days; commission may be slightly lower |
+| Cashback Programme | Optional; 5.94% (5.5% + SST) on normal days, 8.10% (7.5% + SST) on campaign days, both capped at RM108 per item incl. SST (RM100 before SST); MSME discount since 2026-08-14 (<= 200 orders and GMV <= RM3,000 last month) cuts the rate by 3pp to 2.70% / 4.86%; commission may be slightly lower |
 
 ### Usage
 

@@ -54,12 +54,13 @@
   <button data-stage="after">优惠期过后</button>
 </div>
 <div class="toggle"><input type="checkbox" id="preOrder"><label for="preOrder" style="margin:0">预售单（另收 2% + 8% SST = 2.16% 服务费）</label></div>
+<div class="toggle"><input type="checkbox" id="cashbackMsme"><label for="cashbackMsme" style="margin:0">Cashback 小微卖家优惠（上月 ≤200 单且 GMV ≤ RM3,000：Cashback 费率降 3 个百分点，平日 2.70% / 活动日 4.86%，含 SST）</label></div>
 <div class="toggle"><input type="checkbox" id="smallSeller"><label for="smallSeller" style="margin:0">小店免平台支持费（近 30 天净订单 ≤100 单，或 ≤200 单且 GMV ≤ RM3,000）</label></div>
 <label>Cashback Programme（佣金可能略低，请按实际佣金率填上面）</label>
 <div class="seg" id="cashbackSeg">
   <button data-cb="" class="on">不参加</button>
   <button data-cb="normal">平日 5.94%</button>
-  <button data-cb="campaign">活动日 8.10%（每件封顶 RM100）</button>
+  <button data-cb="campaign">活动日 8.10%（每件封顶 RM108 含 SST）</button>
 </div>
 <div class="row">
   <div><label>本单件数（活动日封顶按件数算）</label><input type="number" id="quantity" value="1" min="1" step="1" inputmode="numeric"></div>
@@ -102,10 +103,10 @@
 <h2>六、发布前自查</h2>
 <div id="preList"></div>
 
-<p class="note" style="margin-top:32px">费率口径：2026 年 10 月公开卖家费用指引（2026-11-17 核对；预售费、小店免支持费、Cashback 活动日费率 2026-12-15 补充），以 Shopee Seller Centre 最新费率为准。RM100 / 佣金 10% / 优惠期过后 → 到手 RM84.88；预售单 → RM82.72；小店免支持费 → RM85.42；Cashback 活动日 → RM76.78，均已核对一致。</p>
+<p class="note" style="margin-top:32px">费率口径：2026 年 10 月公开卖家费用指引（2026-11-17 核对；预售费、小店免支持费、Cashback 活动日费率 2026-12-15 补充；Cashback 封顶 RM108/件含 SST、平日同封顶、小微卖家优惠 2026-12-21 修正），以 Shopee Seller Centre 最新费率为准。RM100 / 佣金 10% / 优惠期过后 → 到手 RM84.88；预售单 → RM82.72；小店免支持费 → RM85.42；Cashback 活动日 → RM76.78，均已核对一致。</p>
 
 <script>
-var TXN = 0.0378, PLATFORM = 0.54, CASHBACK = 0.0594, CASHBACK_CAMPAIGN = 0.081, CB_CAP = 100, PREORDER = 0.0216;
+var TXN = 0.0378, PLATFORM = 0.54, CASHBACK = 0.0594, CASHBACK_CAMPAIGN = 0.081, CB_CAP = 108, CASHBACK_MSME = 0.027, CASHBACK_MSME_CAMPAIGN = 0.0486, PREORDER = 0.0216;
 var stage = 'first60';
 var cashbackMode = ''; // '' | 'normal' | 'campaign'
 
@@ -119,14 +120,17 @@ function round2(n) {
 }
 
 // 纯函数：便于核对。stage: first60 | d61_120 | after；cbMode: '' | 'normal' | 'campaign'
-function calc(price, cost, commissionPct, stage, cbMode, preOrder, smallSeller, quantity) {
+function calc(price, cost, commissionPct, stage, cbMode, preOrder, smallSeller, quantity, msme) {
   var c = commissionPct / 100;
   var commission = (stage === 'after') ? price * c * 1.08 : 0;
   var txn = price * TXN;
   var platform = (stage === 'first60' || smallSeller) ? 0 : PLATFORM;
   var cb = 0;
-  if (cbMode === 'normal') cb = price * CASHBACK;
-  else if (cbMode === 'campaign') cb = Math.min(price * CASHBACK_CAMPAIGN, CB_CAP * quantity);
+  if (cbMode) {
+    var cbRate = cbMode === 'campaign' ? (msme ? CASHBACK_MSME_CAMPAIGN : CASHBACK_CAMPAIGN)
+                                      : (msme ? CASHBACK_MSME : CASHBACK);
+    cb = Math.min(price * cbRate, CB_CAP * quantity);
+  }
   var pre = preOrder ? price * PREORDER : 0;
   // 与 fee-calculator.js 一致：分项先取整到分，合计/到手/利润由取整后
   // 的分项推导，保证页面展示的分项之和 = 合计、售价 − 合计 = 到手。
@@ -138,23 +142,24 @@ function calc(price, cost, commissionPct, stage, cbMode, preOrder, smallSeller, 
   var margin = price > 0 ? profit / price * 100 : 0;
   return { commission: commission, txn: txn, platform: platform, cb: cb, pre: pre, total: total, takeHome: takeHome, profit: profit, margin: margin };
 }
-function reversePrice(net, commissionPct, stage, cbMode, preOrder, smallSeller, quantity) {
+function reversePrice(net, commissionPct, stage, cbMode, preOrder, smallSeller, quantity, msme) {
   var c = (stage === 'after') ? commissionPct / 100 * 1.08 : 0;
   var platform = (stage === 'first60' || smallSeller) ? 0 : PLATFORM;
   var baseDenom = 1 - c - TXN - (preOrder ? PREORDER : 0);
-  if (cbMode === 'campaign') {
+  if (cbMode) {
+    var cbRate = cbMode === 'campaign' ? (msme ? CASHBACK_MSME_CAMPAIGN : CASHBACK_CAMPAIGN)
+                                      : (msme ? CASHBACK_MSME : CASHBACK);
     var cap = CB_CAP * quantity;
-    var denomUncapped = baseDenom - CASHBACK_CAMPAIGN;
+    var denomUncapped = baseDenom - cbRate;
     if (denomUncapped > 0) {
       var p = (net + platform) / denomUncapped;
-      if (p * CASHBACK_CAMPAIGN <= cap) return round2(p);
+      if (p * cbRate <= cap) return round2(p);
     }
     if (baseDenom <= 0) return null;
     return round2((net + platform + cap) / baseDenom);
   }
-  var denom = baseDenom - (cbMode === 'normal' ? CASHBACK : 0);
-  if (denom <= 0) return null;
-  return round2((net + platform) / denom);
+  if (baseDenom <= 0) return null;
+  return round2((net + platform) / baseDenom);
 }
 
 function renderCalc() {
@@ -176,9 +181,10 @@ function renderCalc() {
       '<p class="warn">⚠️ 先修正上面的输入，再看反推定价。</p>';
     return;
   }
-  var r = calc(price, cost, comm, stage, cashbackMode, preOrder, smallSeller, quantity);
+  var msme = document.getElementById('cashbackMsme').checked;
+  var r = calc(price, cost, comm, stage, cashbackMode, preOrder, smallSeller, quantity, msme);
   var stageLabel = { first60: '前 60 天', d61_120: '第 61–120 天', after: '优惠期过后' }[stage];
-  var cbLabel = cashbackMode === 'campaign' ? 'Cashback 服务费 8.10%（活动日，每件封顶 RM100）'
+  var cbLabel = cashbackMode === 'campaign' ? 'Cashback 服务费 8.10%（活动日，每件封顶 RM108 含 SST）'
     : cashbackMode === 'normal' ? 'Cashback 服务费 5.94%（平日）' : '';
   document.getElementById('calcResult').innerHTML =
     '<table>' +
@@ -199,7 +205,7 @@ function renderCalc() {
       '<p class="warn">⚠️ 目标净到手必须是大于等于 0 的数字，未计算。</p>';
     return;
   }
-  var rp = reversePrice(net, comm, stage, cashbackMode, preOrder, smallSeller, quantity);
+  var rp = reversePrice(net, comm, stage, cashbackMode, preOrder, smallSeller, quantity, msme);
   var extra = (cashbackMode ? ' + Cashback' + (cashbackMode === 'campaign' ? '活动日' : '') : '') + (preOrder ? ' + 预售' : '') + (smallSeller ? ' + 小店免支持费' : '');
   document.getElementById('reverseResult').innerHTML = rp === null
     ? '<p class="warn">费率合计 ≥ 100%，算不出售价，请调低佣金率。</p>'
@@ -245,7 +251,7 @@ document.querySelectorAll('#stageSeg button').forEach(function (b) {
 ['price', 'cost', 'commission', 'targetNet', 'quantity'].forEach(function (id) {
   document.getElementById(id).addEventListener('input', renderCalc);
 });
-['preOrder', 'smallSeller'].forEach(function (id) {
+['preOrder', 'smallSeller', 'cashbackMsme'].forEach(function (id) {
   document.getElementById(id).addEventListener('change', renderCalc);
 });
 document.querySelectorAll('#cashbackSeg button').forEach(function (b) {

@@ -23,8 +23,13 @@
  *   - Pre-order service fee: pre-order listings pay an extra
  *     2% + 8% SST = 2.16% of the selling price.
  *   - Cashback Programme (optional): extra 5.94% service fee (incl. SST)
- *     on normal days; 7.5% + 8% SST = 8.10% on campaign days, capped at
- *     RM100 per item. Commission may be slightly lower for participants.
+ *     on normal days; 7.5% + 8% SST = 8.10% on campaign days. Both modes
+ *     are capped at RM100 per item before SST = RM108 per item incl. SST.
+ *     Since 2026-08-14 eligible MSME sellers (local Marketplace, <= 200
+ *     orders and GMV <= RM3,000 in the last calendar month) pay 3 percentage
+ *     points less before SST: 2.5% normal / 4.5% campaign (2.70% / 4.86%
+ *     incl. SST), same RM108 cap. Commission may be slightly lower for
+ *     participants.
  *
  * Works in Node.js (CommonJS) and in the browser (window.ShopeeMYFees).
  */
@@ -43,7 +48,10 @@
     sstRate: 0.08,              // applied on top of category commission
     cashbackFeeRate: 0.0594,    // 5.94% (5.5% + SST), normal days, optional
     cashbackCampaignRate: 0.081, // 8.10% (7.5% + SST), campaign days
-    cashbackCampaignCapPerItem: 100, // RM cap per item on campaign days
+    cashbackCapPerItem: 108,        // RM cap per item incl. SST (RM100 + 8% SST), both modes
+    cashbackCampaignCapPerItem: 108, // deprecated alias, kept for compatibility
+    cashbackMsmeDiscountRate: 0.027,      // 2.70% (2.5% + SST), MSME normal days
+    cashbackMsmeCampaignRate: 0.0486,     // 4.86% (4.5% + SST), MSME campaign days
     preOrderFeeRate: 0.0216,    // 2.16% (2% + SST), pre-order listings
     commissionMin: 0,           // category commission range (fraction)
     commissionMax: 0.17,
@@ -81,7 +89,7 @@
   }
 
   // cashback option: false/undefined = not enrolled, true or 'normal' =
-  // normal-day rate, 'campaign' = campaign-day rate with per-item cap.
+  // normal-day rate, 'campaign' = campaign-day rate. Both capped per item.
   function cashbackMode(cashback) {
     if (!cashback) return null;
     if (cashback === true || cashback === 'normal') return 'normal';
@@ -139,13 +147,16 @@
    * @param {string} [opts.stage] 'first60' | 'd61_120' | 'after' (default 'after')
    * @param {boolean|string} [opts.cashback] Cashback Programme: false (default),
    *   true or 'normal' for the normal-day 5.94% rate, 'campaign' for the
-   *   campaign-day 8.10% rate capped at RM100 per item
+   *   campaign-day 8.10% rate; both capped at RM108 per item incl. SST
+   * @param {boolean} [opts.cashbackMsmeDiscount] eligible MSME seller (local
+   *   Marketplace, <= 200 orders and GMV <= RM3,000 last calendar month):
+   *   Cashback rate drops 3pp before SST to 2.70% normal / 4.86% campaign
    * @param {boolean} [opts.preOrder] pre-order listing: extra 2.16% fee
    * @param {boolean} [opts.smallSeller] small seller (net orders in the last
    *   30 days <= 100, or <= 200 with GMV <= RM3,000): platform support fee
    *   waived. Alias: opts.supportFeeWaived
    * @param {number} [opts.quantity] items in the order (default 1); only
-   *   affects the Cashback campaign-day per-item cap
+   *   affects the Cashback per-item cap
    * @returns {Object} fee breakdown, take-home amount and profit (RM, 2dp)
    */
   function calculate(opts) {
@@ -172,11 +183,11 @@
     var platformFee = (stage === STAGES.FIRST_60 || supportFeeWaived)
       ? 0 : RATES.platformSupportFee;
     var cashbackFee = 0;
-    if (mode === 'normal') {
-      cashbackFee = price * RATES.cashbackFeeRate;
-    } else if (mode === 'campaign') {
-      cashbackFee = Math.min(price * RATES.cashbackCampaignRate,
-        RATES.cashbackCampaignCapPerItem * quantity);
+    if (mode) {
+      var cbRate = mode === 'campaign'
+        ? (opts.cashbackMsmeDiscount ? RATES.cashbackMsmeCampaignRate : RATES.cashbackCampaignRate)
+        : (opts.cashbackMsmeDiscount ? RATES.cashbackMsmeDiscountRate : RATES.cashbackFeeRate);
+      cashbackFee = Math.min(price * cbRate, RATES.cashbackCapPerItem * quantity);
     }
     var preOrderFee = preOrder ? price * RATES.preOrderFeeRate : 0;
 
@@ -213,6 +224,7 @@
       stage: stage,
       cashback: !!mode,
       cashbackMode: mode,
+      cashbackMsmeDiscount: !!opts.cashbackMsmeDiscount,
       preOrder: preOrder,
       supportFeeWaived: supportFeeWaived,
       quantity: quantity
@@ -224,9 +236,9 @@
    * platform fees (before product cost)?
    *   price = (targetNet + platformFee) /
    *     (1 − commission×1.08 − 3.78% − cashback? − preOrder 2.16%?)
-   * For Cashback campaign days the RM100-per-item cap makes this
-   * piecewise: below the cap the 8.10% rate applies; above it the fee
-   * is a fixed RM100 × quantity, which moves to the numerator.
+   * For Cashback (either mode) the RM108-per-item cap (incl. SST) makes
+   * this piecewise: below the cap the percentage rate applies; above it
+   * the fee is a fixed RM108 × quantity, which moves to the numerator.
    *
    * @param {Object} opts same options as calculate(), plus:
    * @param {number} opts.targetNet desired take-home in RM (before cost)
@@ -256,23 +268,24 @@
     var baseDenom = 1 - commission - RATES.transactionFeeRate -
       (preOrder ? RATES.preOrderFeeRate : 0);
 
-    if (mode === 'campaign') {
-      var cap = RATES.cashbackCampaignCapPerItem * quantity;
-      var denomCapped = baseDenom;
-      var denomUncapped = baseDenom - RATES.cashbackCampaignRate;
+    if (mode) {
+      var cbRate = mode === 'campaign'
+        ? (opts.cashbackMsmeDiscount ? RATES.cashbackMsmeCampaignRate : RATES.cashbackCampaignRate)
+        : (opts.cashbackMsmeDiscount ? RATES.cashbackMsmeDiscountRate : RATES.cashbackFeeRate);
+      var cap = RATES.cashbackCapPerItem * quantity;
+      var denomUncapped = baseDenom - cbRate;
       if (denomUncapped > 0) {
         var priceUncapped = (targetNet + platformFee) / denomUncapped;
-        if (priceUncapped * RATES.cashbackCampaignRate <= cap) {
+        if (priceUncapped * cbRate <= cap) {
           return round2(priceUncapped);
         }
       }
-      if (denomCapped <= 0) return null;
-      return round2((targetNet + platformFee + cap) / denomCapped);
+      if (baseDenom <= 0) return null;
+      return round2((targetNet + platformFee + cap) / baseDenom);
     }
 
-    var denom = baseDenom - (mode === 'normal' ? RATES.cashbackFeeRate : 0);
-    if (denom <= 0) return null;
-    return round2((targetNet + platformFee) / denom);
+    if (baseDenom <= 0) return null;
+    return round2((targetNet + platformFee) / baseDenom);
   }
 
   return {
