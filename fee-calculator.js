@@ -10,7 +10,7 @@
  *
  * Fee structure:
  *   - Transaction fee: 3.78% of what the buyer pays (incl. shipping),
- *     already includes 8% SST — do NOT add SST again.
+ *     already includes 8% SST — do NOT add SST again, rounded UP to the nearest sen (2 decimal places).
  *   - Platform support fee: RM0.54 per order, already includes SST.
  *     Waived for new sellers' first 60 days, and for small sellers
  *     (net orders in the last 30 days <= 100, or <= 200 with
@@ -73,6 +73,14 @@
     // same way as positive ones; normalize -0 to 0.
     var eps = n >= 0 ? Number.EPSILON : -Number.EPSILON;
     var r = Math.round((n + eps) * 100) / 100;
+    return r === 0 ? 0 : r;
+  }
+
+  function ceil2(n) {
+    // Transaction fee is rounded UP to the sen; the small epsilon
+    // keeps exact-sen amounts (e.g. RM3.78 on RM100) from being
+    // pushed a sen higher by floating-point noise.
+    var r = Math.ceil(n * 100 - 1e-7) / 100;
     return r === 0 ? 0 : r;
   }
 
@@ -183,6 +191,7 @@
     var platformFee = (stage === STAGES.FIRST_60 || supportFeeWaived)
       ? 0 : RATES.platformSupportFee;
     var cashbackFee = 0;
+    var candidate;
     if (mode) {
       var cbRate = mode === 'campaign'
         ? (opts.cashbackMsmeDiscount ? RATES.cashbackMsmeCampaignRate : RATES.cashbackCampaignRate)
@@ -191,7 +200,9 @@
     }
     var preOrderFee = preOrder ? price * RATES.preOrderFeeRate : 0;
 
-    // Round each fee component first, then derive the total, take-home
+    // Round each fee component first (the transaction fee rounds UP to
+    // the sen, the other components round to the nearest sen), then
+    // derive the total, take-home
     // and profit from the rounded figures, so the displayed breakdown
     // always reconciles to the sen:
     //   commission + transactionFee + platformFee + cashbackFee
@@ -200,7 +211,7 @@
     var priceR = round2(price);
     var costR = round2(cost);
     var commissionR = round2(commission);
-    var transactionFeeR = round2(transactionFee);
+    var transactionFeeR = ceil2(transactionFee);
     var platformFeeR = round2(platformFee);
     var cashbackFeeR = round2(cashbackFee);
     var preOrderFeeR = round2(preOrderFee);
@@ -268,6 +279,7 @@
     var baseDenom = 1 - commission - RATES.transactionFeeRate -
       (preOrder ? RATES.preOrderFeeRate : 0);
 
+    var candidate;
     if (mode) {
       var cbRate = mode === 'campaign'
         ? (opts.cashbackMsmeDiscount ? RATES.cashbackMsmeCampaignRate : RATES.cashbackCampaignRate)
@@ -277,15 +289,32 @@
       if (denomUncapped > 0) {
         var priceUncapped = (targetNet + platformFee) / denomUncapped;
         if (priceUncapped * cbRate <= cap) {
-          return round2(priceUncapped);
+          candidate = round2(priceUncapped);
         }
       }
-      if (baseDenom <= 0) return null;
-      return round2((targetNet + platformFee + cap) / baseDenom);
+      if (candidate === undefined) {
+        if (baseDenom <= 0) return null;
+        candidate = round2((targetNet + platformFee + cap) / baseDenom);
+      }
     }
 
-    if (baseDenom <= 0) return null;
-    return round2((targetNet + platformFee) / baseDenom);
+    if (!mode) {
+      if (baseDenom <= 0) return null;
+      candidate = round2((targetNet + platformFee) / baseDenom);
+    }
+    // Component rounding (incl. the transaction fee rounding up)
+    // can leave the algebraic price a sen or two short; step up
+    // until the forward calculation actually reaches the target.
+    var guard = 0;
+    while (calculate({ price: candidate, commissionRate: commissionRate,
+      stage: stage, cashback: opts.cashback,
+      cashbackMsmeDiscount: opts.cashbackMsmeDiscount,
+      preOrder: preOrder, smallSeller: supportFeeWaived,
+      quantity: quantity }).takeHome < round2(targetNet) && guard < 10000) {
+      candidate = round2(candidate + 0.01);
+      guard++;
+    }
+    return candidate;
   }
 
   return {
