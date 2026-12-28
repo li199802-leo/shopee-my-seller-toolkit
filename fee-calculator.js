@@ -191,7 +191,6 @@
     var platformFee = (stage === STAGES.FIRST_60 || supportFeeWaived)
       ? 0 : RATES.platformSupportFee;
     var cashbackFee = 0;
-    var candidate;
     if (mode) {
       var cbRate = mode === 'campaign'
         ? (opts.cashbackMsmeDiscount ? RATES.cashbackMsmeCampaignRate : RATES.cashbackCampaignRate)
