@@ -1,0 +1,13 @@
+{
+  "name": "shopee-my-seller-toolkit",
+  "version": "0.2.3",
+  "description": "Shopee Malaysia seller fee & profit toolkit — fee calculator, pricing tool and fee guide (EN/中文)",
+  "main": "fee-calculator.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}
