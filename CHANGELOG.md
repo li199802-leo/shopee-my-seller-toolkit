@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3] - 2026-12-28
+
+### Fixed
+
+- Transaction fee rounding: Shopee rounds the 3.78% transaction fee
+  **up** to the nearest sen, not to the nearest sen. `calculate()` and
+  the demo page now use a `ceil2` for this component (other components
+  still round to nearest, exact-sen amounts such as RM3.78 on RM100 are
+  unchanged). Example: a RM30 order in the first 60 days now shows a
+  RM1.14 transaction fee and RM28.86 take-home (previously RM1.13 /
+  RM28.87). `priceForTargetNet()` now steps the suggested price up by
+  the sen until the forward calculation actually reaches the target, so
+  netting RM40 at 10% commission after waivers suggests RM47.47
+  (RM47.46 would take home RM39.99), not RM47.46. The four verified
+  RM100 examples are unchanged (84.88 / 82.72 / 85.42 / 76.78).
+
+### Added
+
+- Regression test suite (`test/fee-calculator.test.js`, built-in
+  `node:test`, no dependencies) covering the verified examples,
+  Cashback rates and RM108/item cap, transaction-fee rounding up,
+  new-seller stages, rounding reconciliation, reverse pricing and
+  input validation; `package.json` with `npm test` (Node.js 18+).
+
 ## [0.2.2] - 2026-12-21
 
 ### Fixed
