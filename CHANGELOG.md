@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Transaction fee rounding: Shopee rounds the 3.78% transaction fee
-  **up** to the nearest sen, not to the nearest sen. `calculate()` and
+  **up** to the next sen, not to the nearest sen. `calculate()` and
   the demo page now use a `ceil2` for this component (other components
   still round to nearest, exact-sen amounts such as RM3.78 on RM100 are
   unchanged). Example: a RM30 order in the first 60 days now shows a
