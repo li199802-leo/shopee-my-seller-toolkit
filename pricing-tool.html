@@ -38,7 +38,7 @@
 </head>
 <body>
 <h1>🛒 Shopee 马来西亚上架工具</h1>
-<p class="sub">按 2026-12-15 核对的工具包费率：交易费 3.78%（已含 SST）、平台支持费每单 RM0.54（已含 SST，小店可免）、佣金 0%–17% 另加 8% SST、预售单另收 2.16%。费率以 Shopee Seller Centre 为准。</p>
+<p class="sub">按 2026-12-15 核对的工具包费率：交易费 3.78%（已含 SST，向上取整到分）、平台支持费每单 RM0.54（已含 SST，小店可免）、佣金 0%–17% 另加 8% SST、预售单另收 2.16%。费率以 Shopee Seller Centre 为准。</p>
 
 <h2>一、到手价 / 利润计算器</h2>
 <div class="row">
@@ -74,7 +74,7 @@
   <div><label>目标净到手 (RM，未扣产品成本)</label><input type="number" id="targetNet" value="40" min="0" step="0.01" inputmode="decimal"></div>
 </div>
 <div class="result" id="reverseResult"></div>
-<p class="note">用同一阶段和佣金率反推。例：目标净到手 RM40、佣金 10%、优惠期过后 → 售价约 RM47.46（与工具包一致）。</p>
+<p class="note">用同一阶段和佣金率反推。例：目标净到手 RM40、佣金 10%、优惠期过后 → 售价约 RM47.47（与工具包一致）。</p>
 
 <h2>三、标题生成器（180 字符内）</h2>
 <label>品牌</label><input type="text" id="tBrand" placeholder="例：Baseus">
@@ -119,6 +119,13 @@ function round2(n) {
   return r === 0 ? 0 : r;
 }
 
+function ceil2(n) {
+  // Transaction fee is rounded UP to the sen; the small epsilon
+  // keeps exact-sen amounts (e.g. RM3.78 on RM100) from being
+  // pushed a sen higher by floating-point noise.
+  var r = Math.ceil(n * 100 - 1e-7) / 100;
+  return r === 0 ? 0 : r;
+}
 // 纯函数：便于核对。stage: first60 | d61_120 | after；cbMode: '' | 'normal' | 'campaign'
 function calc(price, cost, commissionPct, stage, cbMode, preOrder, smallSeller, quantity, msme) {
   var c = commissionPct / 100;
@@ -132,9 +139,9 @@ function calc(price, cost, commissionPct, stage, cbMode, preOrder, smallSeller, 
     cb = Math.min(price * cbRate, CB_CAP * quantity);
   }
   var pre = preOrder ? price * PREORDER : 0;
-  // 与 fee-calculator.js 一致：分项先取整到分，合计/到手/利润由取整后
+  // 与 fee-calculator.js 一致：分项先取整到分（交易费向上取整到分，其余四舍五入），合计/到手/利润由取整后
   // 的分项推导，保证页面展示的分项之和 = 合计、售价 − 合计 = 到手。
-  commission = round2(commission); txn = round2(txn); platform = round2(platform);
+  commission = round2(commission); txn = ceil2(txn); platform = round2(platform);
   cb = round2(cb); pre = round2(pre);
   var total = round2(commission + txn + platform + cb + pre);
   var takeHome = round2(round2(price) - total);
@@ -146,6 +153,7 @@ function reversePrice(net, commissionPct, stage, cbMode, preOrder, smallSeller, 
   var c = (stage === 'after') ? commissionPct / 100 * 1.08 : 0;
   var platform = (stage === 'first60' || smallSeller) ? 0 : PLATFORM;
   var baseDenom = 1 - c - TXN - (preOrder ? PREORDER : 0);
+  var candidate;
   if (cbMode) {
     var cbRate = cbMode === 'campaign' ? (msme ? CASHBACK_MSME_CAMPAIGN : CASHBACK_CAMPAIGN)
                                       : (msme ? CASHBACK_MSME : CASHBACK);
@@ -153,13 +161,26 @@ function reversePrice(net, commissionPct, stage, cbMode, preOrder, smallSeller, 
     var denomUncapped = baseDenom - cbRate;
     if (denomUncapped > 0) {
       var p = (net + platform) / denomUncapped;
-      if (p * cbRate <= cap) return round2(p);
+      if (p * cbRate <= cap) candidate = round2(p);
     }
-    if (baseDenom <= 0) return null;
-    return round2((net + platform + cap) / baseDenom);
+    if (candidate === undefined) {
+      if (baseDenom <= 0) return null;
+      candidate = round2((net + platform + cap) / baseDenom);
+    }
   }
-  if (baseDenom <= 0) return null;
-  return round2((net + platform) / baseDenom);
+  if (!cbMode) {
+    if (baseDenom <= 0) return null;
+    candidate = round2((net + platform) / baseDenom);
+  }
+  // Component rounding (incl. the transaction fee rounding up)
+  // can leave the algebraic price a sen or two short; step up
+  // until the forward calculation actually reaches the target.
+  var guard = 0;
+  while (calc(candidate, 0, commissionPct, stage, cbMode, preOrder, smallSeller, quantity, msme).takeHome < round2(net) && guard < 10000) {
+    candidate = round2(candidate + 0.01);
+    guard++;
+  }
+  return candidate;
 }
 
 function renderCalc() {
@@ -190,7 +211,7 @@ function renderCalc() {
     '<table>' +
     '<tr><td>售价</td><td>' + money(round2(price)) + '</td></tr>' +
     '<tr><td>佣金（' + comm + '% × 1.08 SST）· ' + stageLabel + '</td><td>− ' + money(r.commission) + '</td></tr>' +
-    '<tr><td>交易费 3.78%</td><td>− ' + money(r.txn) + '</td></tr>' +
+    '<tr><td>交易费 3.78%（向上取整到分）</td><td>− ' + money(r.txn) + '</td></tr>' +
     '<tr><td>平台支持费' + (smallSeller && stage !== 'first60' ? '（小店免）' : '') + '</td><td>− ' + money(r.platform) + '</td></tr>' +
     (cashbackMode ? '<tr><td>' + cbLabel + '</td><td>− ' + money(r.cb) + '</td></tr>' : '') +
     (preOrder ? '<tr><td>预售服务费 2.16%</td><td>− ' + money(r.pre) + '</td></tr>' : '') +
