@@ -54,7 +54,7 @@ console.log(r.profit);   // 24.88
 
 // 想净到手 RM40（未扣成本），佣金 10%，优惠期过后，该卖多少？
 console.log(fees.priceForTargetNet({ targetNet: 40, commissionRate: 0.10, stage: 'after' }));
-// 47.46
+// 47.47
 
 // 预售单 / 小店免支持费 / Cashback 活动日（RM100、佣金 10%、优惠期过后）
 console.log(fees.calculate({ price: 100, commissionRate: 0.10, stage: 'after', preOrder: true }).takeHome); // 82.72
@@ -97,7 +97,7 @@ Sellers commonly price by sticker price alone and miss that category commission 
 
 | Fee | Rate |
 |---|---|
-| Transaction fee | 3.78% (8% SST already included — do not add it again), charged on the buyer's total payment incl. shipping |
+| Transaction fee | 3.78% (8% SST already included — do not add it again; rounded up to the nearest sen), charged on the buyer's total payment incl. shipping |
 | Platform support fee | RM0.54 per order (SST included); waived for new sellers' first 60 days and for small sellers (net orders in the last 30 days <= 100, or <= 200 with GMV <= RM3,000) |
 | Category commission | 0%–17% by category, **SST excluded** — effective rate = commission × 1.08 |
 | New-seller waivers | Commission waived for the first 120 days after the first listing or the first 200 completed orders (whichever comes first); platform support fee waived for the first 60 days |
@@ -118,7 +118,7 @@ console.log(r.profit);   // 24.88
 
 // Price needed to net RM40 after platform fees (before product cost)
 console.log(fees.priceForTargetNet({ targetNet: 40, commissionRate: 0.10, stage: 'after' }));
-// 47.46
+// 47.47
 
 // Pre-order / small-seller waiver / Cashback campaign day (RM100, 10% commission, after waivers)
 console.log(fees.calculate({ price: 100, commissionRate: 0.10, stage: 'after', preOrder: true }).takeHome); // 82.72
@@ -134,6 +134,10 @@ Browser: open `pricing-tool.html` directly, or include `fee-calculator.js` in a 
 ### Disclaimer
 
 Rates change. The rates in this toolkit follow public seller-fee guidance from October 2026 (cross-checked 2026-11-17; pre-order fee, small-seller support-fee waiver and Cashback campaign rate added 2026-12-15) and are for pricing reference only; **the rates, category commissions and waiver eligibility published in Shopee Seller Centre are authoritative** — confirm your category's commission before listing. This project is not affiliated with Shopee and is not an official tool.
+
+## Tests / 测试
+
+`npm test`（Node.js 18+，无需安装依赖 / no dependencies to install）
 
 ## License
 
